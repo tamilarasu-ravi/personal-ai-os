@@ -37,6 +37,18 @@ class FakeEmbedder:
         return [1.0] + [0.0] * 383
 
 
+class FakeReranker:
+    """Prefers passages containing a chosen word."""
+
+    def __init__(self, favourite: str) -> None:
+        self.favourite = favourite
+        self.seen: list[str] = []
+
+    def score(self, query: str, passages: list[str]) -> list[float]:
+        self.seen = passages
+        return [1.0 if self.favourite in passage else 0.0 for passage in passages]
+
+
 @pytest.fixture(scope="session")
 def database_url() -> str:
     """Create and migrate the test database."""

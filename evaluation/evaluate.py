@@ -1,5 +1,6 @@
 """Measure Recall@5 on the questions in questions.jsonl."""
 
+import argparse
 import json
 import statistics
 import time
@@ -9,7 +10,9 @@ from pathlib import Path
 from common import open_sessions
 from sqlalchemy import select
 
+from app.config import RERANKER_MODEL
 from app.db import Document, DocumentChunk
+from app.rag.rerank import CrossEncoderReranker
 from app.rag.scoring import Label, matches, recall
 from app.rag.search import search
 from app.services.embedding import BgeEmbedder
@@ -21,6 +24,10 @@ QUESTIONS_NEEDED = 30
 
 def main() -> None:
     """Check the labels, run every question and save the diagnostics."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reranker", default=RERANKER_MODEL, help="model name")
+    parser.add_argument("--no-rerank", action="store_true", help="fusion only")
+    args = parser.parse_args()
     path = HERE / "questions.jsonl"
     if not path.exists():
         raise SystemExit("Create evaluation/questions.jsonl from the example file.")
@@ -52,11 +59,16 @@ def main() -> None:
 
     embedder = BgeEmbedder()
     embedder.embed_query("warm up")
+    reranker = None if args.no_rerank else CrossEncoderReranker(args.reranker)
+    if reranker:
+        reranker.score("warm up", ["warm up"])
     report = []
     for question in questions:
         labels = [Label(**item) for item in question["relevant"]]
         started = time.perf_counter()
-        results = search(sessions, embedder, question["question"])
+        results = search(
+            sessions, embedder, question["question"], reranker=reranker
+        )
         latency_ms = (time.perf_counter() - started) * 1000
         report.append(
             {
@@ -82,7 +94,14 @@ def main() -> None:
     output = HERE / "results" / "retrieval.json"
     output.parent.mkdir(exist_ok=True)
     output.write_text(
-        json.dumps({"recall_at_5": score, "questions": report}, indent=2),
+        json.dumps(
+            {
+                "recall_at_5": score,
+                "reranker": None if args.no_rerank else args.reranker,
+                "questions": report,
+            },
+            indent=2,
+        ),
         encoding="utf-8",
     )
 
@@ -90,6 +109,7 @@ def main() -> None:
         if item["recall"] < 1:
             print(f"Missed (line {number}): recall {item['recall']:.2f}")
     median = statistics.median(item["latency_ms"] for item in report)
+    print(f"Reranker: {'none' if args.no_rerank else args.reranker}")
     print(f"Questions: {len(report)}  Median latency: {median:.0f} ms")
     print(f"Recall@5: {score:.1%} (target {TARGET:.0%})")
     if len(report) < QUESTIONS_NEEDED:

@@ -11,6 +11,7 @@ QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 SEARCH_CANDIDATES = 20
 SEARCH_RESULTS = 5
 RRF_K = 60
+RERANKER_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 ALLOWED_ORIGINS = ("http://localhost:3000", "http://127.0.0.1:3000")
 ALLOWED_HOSTS = ("localhost", "127.0.0.1")
 

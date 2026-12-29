@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.config import RRF_K, SEARCH_CANDIDATES, SEARCH_RESULTS
 from app.db import Document, DocumentChunk
 from app.rag.fusion import reciprocal_rank_fusion
+from app.rag.rerank import Reranker
 from app.services.embedding import Embedder
 
 logger = logging.getLogger(__name__)
@@ -54,6 +55,7 @@ class SearchResult:
     vector_similarity: float | None
     text_rank: int | None
     sources: list[Source] = field(default_factory=list)
+    rerank_score: float | None = None
 
 
 def search(
@@ -63,8 +65,12 @@ def search(
     candidates: int = SEARCH_CANDIDATES,
     limit: int = SEARCH_RESULTS,
     k: int = RRF_K,
+    reranker: Reranker | None = None,
 ) -> list[SearchResult]:
-    """Return the best passages for a query, best first."""
+    """Return the best passages for a query, best first.
+
+    With a reranker, every candidate is rescored before the list is cut.
+    """
     if not query.strip():
         return []
     started = time.perf_counter()
@@ -117,7 +123,14 @@ def search(
             )
         )
 
-    best = list(results.values())[:limit]
+    ranked = list(results.values())
+    if reranker is not None:
+        passages = [result.content for result in ranked]
+        for result, score in zip(ranked, reranker.score(query, passages), strict=True):
+            result.rerank_score = score
+        # The sort is stable, so ties keep their fusion order.
+        ranked.sort(key=lambda result: result.rerank_score, reverse=True)
+    best = ranked[:limit]
     logger.info(
         "search took %.0fms, chunks %s",
         (time.perf_counter() - started) * 1000,
