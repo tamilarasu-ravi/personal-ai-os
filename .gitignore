@@ -4,3 +4,4 @@ __pycache__/
 evaluation/results/
 
 uploads/*
+evaluation/questions.jsonl

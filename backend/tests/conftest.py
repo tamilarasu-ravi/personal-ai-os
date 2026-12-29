@@ -33,6 +33,9 @@ class FakeEmbedder:
             raise RuntimeError("model crashed")
         return [[1.0] + [0.0] * 383 for _ in texts]
 
+    def embed_query(self, query: str) -> list[float]:
+        return [1.0] + [0.0] * 383
+
 
 @pytest.fixture(scope="session")
 def database_url() -> str:

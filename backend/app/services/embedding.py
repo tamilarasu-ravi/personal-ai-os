@@ -4,7 +4,7 @@ import os
 import threading
 from typing import Any, Protocol
 
-from app.config import EMBEDDING_MODEL
+from app.config import EMBEDDING_MODEL, QUERY_PREFIX
 
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 
@@ -17,6 +17,9 @@ class Embedder(Protocol):
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         """Return one normalised vector per text."""
+
+    def embed_query(self, query: str) -> list[float]:
+        """Return the normalised vector for a search query."""
 
 
 class BgeEmbedder:
@@ -49,3 +52,7 @@ class BgeEmbedder:
         with self._lock:
             vectors = self._load().encode(texts, normalize_embeddings=True)
         return vectors.tolist()
+
+    def embed_query(self, query: str) -> list[float]:
+        """Return the normalised vector for a search query."""
+        return self.embed_documents([QUERY_PREFIX + query])[0]
