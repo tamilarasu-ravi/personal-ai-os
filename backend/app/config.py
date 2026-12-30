@@ -2,7 +2,9 @@
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
 
+UPLOAD_DIR = Path(__file__).resolve().parents[2] / "uploads"
 MAX_FILE_BYTES = 20 * 1024 * 1024
 CHUNK_TOKENS = 400
 CHUNK_OVERLAP_TOKENS = 50

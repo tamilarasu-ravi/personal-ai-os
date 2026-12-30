@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import create_session_factory
 from app.main import create_app
+from app.services.storage import FileStore
 
 TEST_DATABASE = "personal_ai_test"
 BACKEND = Path(__file__).resolve().parent.parent
@@ -89,9 +90,17 @@ def embedder() -> FakeEmbedder:
 
 
 @pytest.fixture
+def store(tmp_path: Path) -> FileStore:
+    return FileStore(tmp_path / "uploads")
+
+
+@pytest.fixture
 def client(
-    database_url: str, sessions: sessionmaker[Session], embedder: FakeEmbedder
+    database_url: str,
+    sessions: sessionmaker[Session],
+    embedder: FakeEmbedder,
+    store: FileStore,
 ) -> Iterator[TestClient]:
-    app = create_app(database_url, embedder)
+    app = create_app(database_url, embedder, store.root)
     with TestClient(app, base_url="http://127.0.0.1") as test_client:
         yield test_client

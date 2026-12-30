@@ -1,5 +1,6 @@
 """Upload, list and delete documents."""
 
+import logging
 import uuid
 from datetime import datetime
 from pathlib import PurePath
@@ -25,6 +26,8 @@ from app.services.errors import (
     UnsupportedFileError,
 )
 from app.services.ingestion import ingest_document, register_document
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -61,7 +64,9 @@ def upload_document(
     data = file.file.read(MAX_FILE_BYTES + 1)
     filename = PurePath(file.filename or "").name
     try:
-        document, needs_processing = register_document(state.sessions, filename, data)
+        document, needs_processing = register_document(
+            state.sessions, filename, data, state.store
+        )
     except IngestionError as error:
         raise HTTPException(ERROR_STATUS.get(type(error), 400), str(error)) from error
 
@@ -84,9 +89,14 @@ def list_documents(request: Request) -> list[Document]:
 
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_document(document_id: uuid.UUID, request: Request) -> None:
-    """Delete a document. The database removes its chunks."""
+    """Delete a document, its chunks and its stored file."""
     with request.app.state.sessions.begin() as session:
         document = session.get(Document, document_id)
         if document is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Document not found.")
+        content_hash = document.content_hash
         session.delete(document)
+    try:
+        request.app.state.store.delete(content_hash)
+    except OSError as error:  # the document is already gone
+        logger.warning("Could not remove a stored file: %s", type(error).__name__)

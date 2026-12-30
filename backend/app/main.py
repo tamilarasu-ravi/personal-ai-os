@@ -5,6 +5,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,17 +13,20 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api import documents, health
-from app.config import ALLOWED_HOSTS, ALLOWED_ORIGINS, get_settings
+from app.config import ALLOWED_HOSTS, ALLOWED_ORIGINS, UPLOAD_DIR, get_settings
 from app.db import create_session_factory
 from app.services.embedding import BgeEmbedder, Embedder
 from app.services.ingestion import recover_interrupted
+from app.services.storage import FileStore
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
 
 
 def create_app(
-    database_url: str | None = None, embedder: Embedder | None = None
+    database_url: str | None = None,
+    embedder: Embedder | None = None,
+    upload_dir: Path = UPLOAD_DIR,
 ) -> FastAPI:
     """Build the application. Arguments let tests substitute dependencies."""
 
@@ -31,6 +35,7 @@ def create_app(
         sessions = create_session_factory(database_url or get_settings().database_url)
         app.state.sessions = sessions
         app.state.embedder = embedder or BgeEmbedder()
+        app.state.store = FileStore(upload_dir)
         recovered = recover_interrupted(sessions)
         if recovered:
             logger.warning("Marked %d interrupted documents as failed", recovered)
