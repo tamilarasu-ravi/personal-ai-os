@@ -27,17 +27,20 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reranker", default=RERANKER_MODEL, help="model name")
     parser.add_argument("--no-rerank", action="store_true", help="fusion only")
+    parser.add_argument(
+        "--questions", type=Path, default=HERE / "questions.jsonl", help="JSONL file"
+    )
     args = parser.parse_args()
-    path = HERE / "questions.jsonl"
+    path = args.questions
     if not path.exists():
-        raise SystemExit("Create evaluation/questions.jsonl from the example file.")
+        raise SystemExit(f"{path} not found. See questions.example.jsonl.")
     questions = [
         json.loads(line)
         for line in path.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
     if not questions:
-        raise SystemExit("questions.jsonl is empty.")
+        raise SystemExit(f"{path.name} is empty.")
 
     sessions = open_sessions()
     with sessions() as session:
@@ -91,7 +94,9 @@ def main() -> None:
         )
 
     score = statistics.mean(item["recall"] for item in report)
-    output = HERE / "results" / "retrieval.json"
+    # Other question sets get their own file, so the main result is kept.
+    suffix = "" if path.stem == "questions" else f"-{path.stem}"
+    output = HERE / "results" / f"retrieval{suffix}.json"
     output.parent.mkdir(exist_ok=True)
     output.write_text(
         json.dumps(
@@ -112,7 +117,7 @@ def main() -> None:
     print(f"Reranker: {'none' if args.no_rerank else args.reranker}")
     print(f"Questions: {len(report)}  Median latency: {median:.0f} ms")
     print(f"Recall@5: {score:.1%} (target {TARGET:.0%})")
-    if len(report) < QUESTIONS_NEEDED:
+    if path.stem == "questions" and len(report) < QUESTIONS_NEEDED:
         print(f"Not final: {QUESTIONS_NEEDED} questions are needed.")
 
 

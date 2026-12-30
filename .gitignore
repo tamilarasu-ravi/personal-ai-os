@@ -5,3 +5,4 @@ evaluation/results/
 
 uploads/*
 evaluation/questions.jsonl
+evaluation/holdout.jsonl
